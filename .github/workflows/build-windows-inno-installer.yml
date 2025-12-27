@@ -1,0 +1,55 @@
+name: Build Windows Inno Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - add/inno-installer
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Install pnpm
+        run: npm i -g pnpm@8
+
+      - name: Install dependencies (desktop)
+        working-directory: ./trampo-digital-desktop
+        run: pnpm install --frozen-lockfile
+
+      - name: Build unpacked Windows dir (electron-builder --dir)
+        working-directory: ./trampo-digital-desktop
+        run: pnpm run build:win:dir
+
+      - name: Install Inno Setup (choco)
+        run: choco install innosetup -y
+
+      - name: Verify ISCC on PATH
+        run: where.exe iscc
+
+      - name: Run Inno Setup to build installer
+        working-directory: ./trampo-digital-desktop/Installer
+        run: iscc.exe TrampoDigital.iss
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trampo-digital-installer
+          path: ./trampo-digital-desktop/Installer/Output/*.exe
+
+      - name: Create GitHub Release with installer (optional)
+        if: github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v1
+        with:
+          files: ./trampo-digital-desktop/Installer/Output/*.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
